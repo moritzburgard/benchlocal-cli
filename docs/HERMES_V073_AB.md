@@ -204,7 +204,7 @@ deferred per the brief, ~6-9 hr if shipped as v0.7.4).
 ```bash
 # Qwen leg
 benchlocal-cli run --pack hermesagent-20 --enable-sandboxed-packs \
-  --endpoint http://172.17.0.1:8010 --model qwen3.6-27b-autoround \
+  --endpoint http://172.17.0.1:8010 --model thinkingcap-qwen3.6-27b-autoround \
   --timeout-per-case 360 --save-json results/qwen-v073-hermes.json \
   --sandbox-log-dir results/sandbox-logs-qwen
 

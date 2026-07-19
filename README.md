@@ -219,23 +219,23 @@ bash tools/build-sandboxes.sh
 benchlocal-cli list
 
 # run quick mode against a local club-3090 endpoint; pack metadata picks thinking on/off
-benchlocal-cli run --quick --endpoint http://localhost:8020 --model qwen3.6-27b-autoround
+benchlocal-cli run --quick --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround
 
 # force reasoning/thinking enabled for every pack with a larger token budget
-benchlocal-cli run --quick --endpoint http://localhost:8020 --model qwen3.6-27b-autoround --enable-thinking
+benchlocal-cli run --quick --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround --enable-thinking
 
 # force answer-only mode for every pack, ignoring pack defaults
-benchlocal-cli run --quick --endpoint http://localhost:8020 --model qwen3.6-27b-autoround --no-thinking
+benchlocal-cli run --quick --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround --no-thinking
 
 # effort-based model/provider: off sends none; on sends high
 benchlocal-cli run --quick --endpoint http://localhost:8020 --model inkling \
   --enable-thinking --reasoning-effort high
 
 # pass vendor-specific request body fields
-benchlocal-cli run --quick --endpoint http://localhost:8020 --model qwen3.6-27b-autoround --extra-body '{"foo":"bar"}'
+benchlocal-cli run --quick --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround --extra-body '{"foo":"bar"}'
 
 # run full mode with custom timeout per scenario
-benchlocal-cli run --full --endpoint http://localhost:8010 --model qwen3.6-27b-autoround --timeout-per-case 60
+benchlocal-cli run --full --endpoint http://localhost:8010 --model thinkingcap-qwen3.6-27b-autoround --timeout-per-case 60
 
 # retain automatic speed/thinking scaling, but never allow more than 20 minutes per scenario
 benchlocal-cli run --full --endpoint http://localhost:8010 --model qwen3.6-27b-autoround --timeout-ceiling-s 1200
@@ -244,23 +244,23 @@ benchlocal-cli run --full --endpoint http://localhost:8010 --model qwen3.6-27b-a
 benchlocal-cli run --quick --endpoint http://localhost:8020 --model qwen3.6-27b-autoround --no-retry
 
 # run full mode including Docker-backed verifier packs
-benchlocal-cli run --full --enable-sandboxed-packs --endpoint http://localhost:8010 --model qwen3.6-27b-autoround
+benchlocal-cli run --full --enable-sandboxed-packs --endpoint http://localhost:8010 --model thinkingcap-qwen3.6-27b-autoround
 
 # run the dedicated reasoning suite; HumanEval+ and LCB need the Docker code sandbox
 benchlocal-cli run --reasoning --enable-sandboxed-packs \
-  --endpoint http://localhost:8020 --model qwen3.6-27b-autoround \
+  --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround \
   --thinking-max-tokens 16384
 
 # run a single deterministic pack with detailed per-scenario output
-benchlocal-cli run --pack toolcall-15 --endpoint http://localhost:8020 --model qwen3.6-27b-autoround
+benchlocal-cli run --pack toolcall-15 --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround
 
 # run aider-polyglot-30 (multi-language code editing — not bundled in --quick/--medium/--full)
 benchlocal-cli run --pack aider-polyglot-30 --enable-sandboxed-packs \
-  --endpoint http://localhost:8010 --model qwen3.6-27b-autoround \
+  --endpoint http://localhost:8010 --model thinkingcap-qwen3.6-27b-autoround \
   --timeout-per-case 2700
 
 # emit machine-readable JSON instead of markdown
-benchlocal-cli run --quick --endpoint http://localhost:8020 --model qwen3.6-27b-autoround --output json > results.json
+benchlocal-cli run --quick --endpoint http://localhost:8020 --model thinkingcap-qwen3.6-27b-autoround --output json > results.json
 ```
 
 ## Scenario selection
@@ -369,7 +369,7 @@ In multi-turn CLI and Hermes agent loops, captured assistant reasoning stays in 
 ## Output
 
 ```
-=== benchlocal-cli --medium  (endpoint: http://localhost:8020, model: qwen3.6-27b-autoround, 2026-05-09T10:30) ===
+=== benchlocal-cli --medium  (endpoint: http://localhost:8020, model: thinkingcap-qwen3.6-27b-autoround, 2026-05-09T10:30) ===
 
 Pack                      | Pass@1       | Pass@3         | Flaky | p50 latency | p95 latency | Status
 ToolCall-15 (v1.0.1)      | 14 / 15 (93%)| 15 / 15 (100%) |   1   |     8.2s    |     12.1s   | ✅

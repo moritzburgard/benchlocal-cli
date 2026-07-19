@@ -37,7 +37,7 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT_DIR}/scripts/preflight.sh"
 preflight_autodetect_endpoint   # sets URL=http://localhost:PORT
-preflight_autodetect_model      # sets MODEL=qwen3.6-27b-autoround (etc)
+preflight_autodetect_model      # sets MODEL=thinkingcap-qwen3.6-27b-autoround (etc)
 
 # Default mode = medium; allow --quick / --full overrides via $1
 MODE="${1:---medium}"

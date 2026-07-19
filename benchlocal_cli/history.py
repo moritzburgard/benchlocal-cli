@@ -216,7 +216,8 @@ def add_history_subparser(subparsers) -> None:
         epilog=(
             "Examples:\n"
             "  benchlocal-cli history --file results/quality/history.csv --last 10\n"
-            "  benchlocal-cli history --model qwen3.6-27b-autoround --since 2026-05-01\n"
+            "  benchlocal-cli history --model thinkingcap-qwen3.6-27b-autoround "
+            "--since 2026-05-01\n"
             "  benchlocal-cli history --pack hermesagent-20 --last 20\n"
         ),
     )

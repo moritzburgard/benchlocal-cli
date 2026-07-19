@@ -128,7 +128,7 @@ benchlocal-cli run \
   --pack aider-polyglot-30 \
   --enable-sandboxed-packs \
   --endpoint http://localhost:8010 \
-  --model qwen3.6-27b-autoround \
+  --model thinkingcap-qwen3.6-27b-autoround \
   --save-json results/aider-polyglot.json
 ```
 

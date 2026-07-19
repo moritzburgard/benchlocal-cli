@@ -152,7 +152,7 @@ Per-failure-mode taxonomy is from Codex sanity-check feedback (2026-05-09): user
 ### Default: markdown to stdout
 
 ```
-=== benchlocal-cli --medium  (endpoint: http://localhost:8020, model: qwen3.6-27b-autoround, 2026-05-09T10:30) ===
+=== benchlocal-cli --medium  (endpoint: http://localhost:8020, model: thinkingcap-qwen3.6-27b-autoround, 2026-05-09T10:30) ===
 
 Pack                       | Pass / Total | Score | p50 latency | p95 latency | Status
 ToolCall-15 (v1.0.1)       |   14 / 15    |  93%  |     8.2s    |     12.1s   | ✅
@@ -179,7 +179,7 @@ Full structured result blob:
   "schema_version": "1",
   "runner_version": "0.0.1",
   "endpoint": "http://localhost:8020",
-  "model": "qwen3.6-27b-autoround",
+  "model": "thinkingcap-qwen3.6-27b-autoround",
   "thinking_enabled": false,
   "thinking_mode": "pack-defaults",
   "started_at": "2026-05-09T10:30:00Z",
