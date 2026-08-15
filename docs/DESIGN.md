@@ -14,11 +14,12 @@ CLI tool that runs LLM behavioral evaluations against any OpenAI-compatible HTTP
 
 ## Modes
 
-| Mode | Packs | Budget | Use case |
-|---|---|---|---|
-| `--quick` | ToolCall-15 + InstructFollow-15 | ~10-15 min | Per-commit gate; pre-push smoke |
-| `--medium` (default) | + StructOutput-15 + DataExtract-15 | ~25-30 min | Pre-release; pin bumps; new compose authoring |
-| `--full` | + ReasonMath-15 + BugFind/HermesAgent/CLI when sandboxed | ~45-60 min | Cross-rig comparison; quality A/B vs another quant |
+| Mode | Packs | Scenarios | Budget | Use case |
+|---|---|---|---|---|
+| `--quick` | 2: ToolCall-15 + InstructFollow-15 | 30 | ~5-10 min | Per-commit gate; pre-push smoke |
+| `--medium` (default) | 5: + StructOutput-15 + DataExtract-15 + ReasonMath-15 | 75 | ~15-25 min | Pre-release; pin bumps; new compose authoring |
+| `--full` | 8: + BugFind-15 + HermesAgent-20 + CLI-40 (requires Docker) | 150 | ~25-40 min | Cross-rig comparison; quality A/B vs another quant |
+| `--reasoning-packs` | 4: HumanEval+-30, LCB-v6-30, GPQA-Diamond, GSM-Symbolic-30 | — | — | Opt-in reasoning suite; kept out of `--full` so the canonical 8-pack loop stays fast |
 
 Mode ↔ pack mapping is hardcoded in the runner (not user-configurable), to keep `--quick` / `--medium` / `--full` as well-known semantics. Users wanting flexibility use `--pack <pack-id>` to run a single named pack.
 
