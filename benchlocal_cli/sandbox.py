@@ -933,6 +933,21 @@ def _resolve_venv_python_root(host_install: str) -> tuple[str, str] | None:
     return (install_root, install_root)
 
 
+SANDBOX_PORT_OFFSET_ENV = "BENCHLOCAL_SANDBOX_PORT_OFFSET"
+
+
+def sandbox_port_offset(environ=None) -> int:
+    """Added to every sandbox's host port so several runs can share one Docker host: each
+    run takes its own offset (e.g. 0, 10, 20) and its sandboxes bind 9001+offset.... Unset
+    or empty is 0, the registry's ports."""
+    raw = (os.environ if environ is None else environ).get(SANDBOX_PORT_OFFSET_ENV, "").strip()
+    if not raw:
+        return 0
+    if not raw.isdecimal() or int(raw) > 10000:
+        raise ValueError(f"{SANDBOX_PORT_OFFSET_ENV} must be a whole number from 0 to 10000, not {raw!r}")
+    return int(raw)
+
+
 def config_for_pack(
     pack_id: str,
     image_tag: str = "latest",
@@ -1020,7 +1035,7 @@ def config_for_pack(
     return SandboxConfig(
         pack_id=config.pack_id,
         image_name=f"{base}:{image_tag}",
-        host_port=config.host_port,
+        host_port=config.host_port + sandbox_port_offset(),
         network_isolated=config.network_isolated,
         multi_turn=config.multi_turn,
         host_mounts=host_mounts,

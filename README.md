@@ -500,3 +500,9 @@ MIT — same as upstream BenchLocal. See [`LICENSE`](./LICENSE).
 ## Contributing
 
 Beta. Pack updates should go through `tools/sync-vendor.sh` and `tools/build-packs.js`; see `CONTRIBUTING.md`.
+
+### Several runs on one Docker host
+
+Sandboxed packs bind fixed host ports (9001–9006). To run benches side by side on one Docker
+host, give each run its own offset: `BENCHLOCAL_SANDBOX_PORT_OFFSET=10 benchlocal-cli run …`
+moves that run's sandboxes to 9011–9016. Unset, the ports are the defaults.
