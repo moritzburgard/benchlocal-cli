@@ -45,6 +45,7 @@ from benchlocal_cli.runner import (
     PACK_MODES,
     SANDBOX_MODES,
     Runner,
+    EndpointTooSlow,
     _SpendGuardExceeded,
     _utc_now,
     distribution_overrides,
@@ -330,6 +331,15 @@ def _parser() -> argparse.ArgumentParser:
             "the endpoint once; if it does not answer, stop the pack, leave the rest unscored "
             "for --resume, and exit 5 (#160; default: 3; 0 disables; "
             "env BENCHLOCAL_STOP_AFTER_INFRA_FAILURES)"
+        ),
+    )
+    run.add_argument(
+        "--stop-after-slow-probes",
+        type=int,
+        default=0,
+        help=(
+            "end the run with exit 6 when this many startup speed probes in a row time out, "
+            "and print the measured tok/s (default: 0, never)"
         ),
     )
     run.add_argument(
@@ -2286,6 +2296,7 @@ def main(argv: list[str] | None = None) -> int:
             stream_stall_timeout=args.stream_stall_timeout,
             stop_after_infra_failures=args.stop_after_infra_failures,
             endpoint_probe_timeout=args.endpoint_probe_timeout,
+            stop_after_slow_probes=args.stop_after_slow_probes,
             preserve_reasoning_history=args.preserve_reasoning_history,
             retry_failures=inline_retry_failures,
             retry_runaways=inline_retry_runaways,
@@ -2318,6 +2329,9 @@ def main(argv: list[str] | None = None) -> int:
                 from benchlocal_cli.persistence import merge_resume
 
                 result = merge_resume(resume_state, result)
+        except EndpointTooSlow as exc:
+            print(f"[too-slow] {exc}", file=sys.stderr, flush=True)
+            return 6  # no verdict about the model: its speed allows no valid run
         except _SpendGuardExceeded as exc:
             print(f"\n[spend-guard] {exc}", file=sys.stderr)
             print(

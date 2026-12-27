@@ -33,6 +33,27 @@ from benchlocal_cli.types import (
 )
 
 
+class EndpointTooSlow(BaseException):
+    """The first speed probes all timed out: the endpoint is too slow for a valid run.
+
+    BaseException for the same reason as `_SpendGuardExceeded`: it must end the
+    run, not become one scenario's failure. `tokens_per_second` is None when the
+    endpoint sent no token at all while its speed was measured.
+    """
+
+    def __init__(self, probes: int, tokens_per_second: float | None) -> None:
+        self.probes = probes
+        self.tokens_per_second = tokens_per_second
+        speed = (
+            f"no token within {SLOW_MEASURE_TIMEOUT_S:g} s" if tokens_per_second is None
+            else f"{tokens_per_second:.1f} tok/s"
+        )
+        super().__init__(
+            f"{speed}; {probes} speed probes in a row ({DECODE_PROBE_TOKENS} tokens) "
+            f"hit the {DECODE_PROBE_TIMEOUT_S:g} s limit"
+        )
+
+
 class _SpendGuardExceeded(BaseException):
     """Cumulative token budget (`--max-total-tokens`) exceeded mid-run.
 
@@ -109,6 +130,11 @@ DEFAULT_STREAM_STALL_TIMEOUT_S = 120.0
 # the inline infra retry; only a run of them costs a probe. 0 disables the rule.
 DEFAULT_STOP_AFTER_INFRA_FAILURES = 3
 DEFAULT_ENDPOINT_PROBE_TIMEOUT_S = 30.0
+# The startup speed probe: this many tokens within this many seconds, and how
+# long the streamed measurement behind --stop-after-slow-probes may take.
+DECODE_PROBE_TOKENS = 200
+DECODE_PROBE_TIMEOUT_S = 30.0
+SLOW_MEASURE_TIMEOUT_S = 60.0
 # Pack status and warning prefix for a pack the stop rule cut short. The prefix
 # lets a resumed run drop the previous session's notice once it is resolved.
 ENDPOINT_DOWN_STATUS = "endpoint-down"
@@ -1009,6 +1035,7 @@ class Runner:
         stream_stall_timeout: float = DEFAULT_STREAM_STALL_TIMEOUT_S,
         stop_after_infra_failures: int = DEFAULT_STOP_AFTER_INFRA_FAILURES,
         endpoint_probe_timeout: float = DEFAULT_ENDPOINT_PROBE_TIMEOUT_S,
+        stop_after_slow_probes: int = 0,
         preserve_reasoning_history: bool = False,
         retry_failures: int = DEFAULT_INLINE_RETRY_ATTEMPTS,
         retry_runaways: bool = False,
@@ -1129,6 +1156,8 @@ class Runner:
         if float(endpoint_probe_timeout) <= 0:
             raise ValueError("endpoint_probe_timeout must be positive")
         self.endpoint_probe_timeout = float(endpoint_probe_timeout)
+        # Off by default; N ends the run when N speed probes in a row time out.
+        self.stop_after_slow_probes = max(0, int(stop_after_slow_probes))
         # The failed probe that stopped a pack; later packs re-probe once before
         # running anything, and clear it if the endpoint came back.
         self._endpoint_down: dict | None = None
@@ -2125,12 +2154,77 @@ class Runner:
             return None
         if self._measured_decode_tps is not None:
             return self._measured_decode_tps
-        try:
-            self._measured_decode_tps = self._probe_decode_tps()
-        except Exception as exc:  # noqa: BLE001
-            self._timeout_scaling_note = f"timeout TPS probe failed; using static pack budgets ({exc})"
-            return None
-        return self._measured_decode_tps
+        # A timed-out probe is repeated at once, so a slow endpoint ends the run
+        # within minutes and not after that many scenarios.
+        timeouts = 0
+        while True:
+            try:
+                self._measured_decode_tps = self._probe_decode_tps()
+                return self._measured_decode_tps
+            except Exception as exc:  # noqa: BLE001
+                self._timeout_scaling_note = f"timeout TPS probe failed; using static pack budgets ({exc})"
+                if not self.stop_after_slow_probes or getattr(exc, "failure_mode", None) != "timeout":
+                    return None
+            timeouts += 1
+            if timeouts >= self.stop_after_slow_probes:
+                first_token_s, tps = self._measure_slow_endpoint()
+                if tps and first_token_s + DECODE_PROBE_TOKENS / tps < DECODE_PROBE_TIMEOUT_S:
+                    return None  # fast again (it was still loading): the next scenario probes anew
+                raise EndpointTooSlow(timeouts, tps)
+
+    def _measure_slow_endpoint(self) -> tuple[float, float | None]:
+        """Seconds to the first token and decode tok/s, from one bounded streamed answer.
+
+        Streamed, because an endpoint that never finishes a probe in time still
+        shows its speed in the tokens it did send."""
+        request = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": "Count from 1 to 200 in words."}],
+            "temperature": 0,
+            "max_tokens": 64,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        started = time.monotonic()
+        first = last = None
+        chunks = 0
+        usage: int | None = None
+        with suppress(httpx.HTTPError), httpx.Client(timeout=SLOW_MEASURE_TIMEOUT_S) as client, client.stream(
+            "POST", _chat_url(self.endpoint), json=request, headers=self._request_headers
+        ) as response:
+            if "text/event-stream" not in response.headers.get("content-type", ""):
+                # The server ignored `stream`: one body, so only the overall rate is known.
+                response.read()
+                with suppress(ValueError):
+                    tokens = self._completion_tokens(response.json())
+                    if response.status_code == 200 and tokens:
+                        return 0.0, tokens / max(time.monotonic() - started, 1e-6)
+                return 0.0, None
+            for line in response.iter_lines():
+                now = time.monotonic()
+                if now - started >= SLOW_MEASURE_TIMEOUT_S:
+                    break
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    chunk = json.loads(line[len("data:"):])
+                except ValueError:
+                    continue  # [DONE]
+                if not isinstance(chunk, dict):
+                    continue
+                usage = self._completion_tokens(chunk) or usage
+                delta = ((chunk.get("choices") or [{}])[0] or {}).get("delta") or {}
+                if any(delta.get(key) for key in ("content", "reasoning_content", "reasoning")):
+                    first = first if first is not None else now
+                    last = now
+                    chunks += 1
+        if first is None or last is None:
+            return 0.0, None
+        # An engine may put several tokens in one event; the final usage counts them all.
+        tokens = max(chunks, usage or 0)
+        if last > first and tokens > 1:
+            return first - started, (tokens - 1) / (last - first)
+        return first - started, tokens / max(time.monotonic() - started, 1e-6)
 
     def _endpoint_reachable(self, timeout: float = 5.0) -> bool:
         """Cheap host-side reachability check before the TPS probe.
@@ -2227,7 +2321,7 @@ class Runner:
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0,
                 "top_p": 1,
-                "max_tokens": 200,
+                "max_tokens": DECODE_PROBE_TOKENS,
             }
             if self.thinking_control == THINKING_CONTROL_ENABLE:
                 # Preserve the historical near-off shape for Qwen/thinking-only
@@ -2248,7 +2342,9 @@ class Runner:
             # preflight above and the #58 no-retry-on-timeout fix, a dead or
             # blackholed endpoint costs at most one short timeout per sample
             # instead of 3 x (retry loop x 120s).
-            _status, response, _trace = self._post_chat(request, 30.0, max_attempts=1)
+            _status, response, _trace = self._post_chat(
+                request, DECODE_PROBE_TIMEOUT_S, max_attempts=1
+            )
             elapsed = max(time.perf_counter() - started, 1e-6)
             tokens = self._completion_tokens(response)
             if tokens is None:
