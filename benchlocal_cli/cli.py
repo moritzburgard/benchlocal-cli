@@ -46,6 +46,7 @@ from benchlocal_cli.runner import (
     SANDBOX_MODES,
     Runner,
     EndpointTooSlow,
+    YieldRequested,
     _SpendGuardExceeded,
     _utc_now,
     distribution_overrides,
@@ -267,6 +268,12 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="append each scored scenario to <save-json>.partial.jsonl and fold it into "
              "the final JSON on success. Requires --save-json; crashes leave the journal readable.",
+    )
+    run.add_argument(
+        "--yield-file",
+        metavar="PATH",
+        help="stop before the next pack when PATH exists (after at least one pack), exit 7, "
+             "and keep the journal for --resume. Requires --incremental or --resume.",
     )
     run.add_argument(
         "--enable-sandboxed-packs",
@@ -2049,6 +2056,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
+        if args.yield_file and not (args.incremental or resume_state is not None):
+            print("benchlocal-cli: --yield-file requires --incremental or --resume.", file=sys.stderr)
+            return 1
+
         # Per-scenario durability (#82). The journal metadata is repeated on every
         # line so any intact scored-scenario record is independently recoverable.
         inline_retry_failures = args.retry_failures
@@ -2324,11 +2335,15 @@ def main(argv: list[str] | None = None) -> int:
                     resume_state.completed_repeats if resume_state is not None else None
                 ),
                 started_at=run_started_at,
+                yield_file=args.yield_file,
             )
             if resume_state is not None:
                 from benchlocal_cli.persistence import merge_resume
 
                 result = merge_resume(resume_state, result)
+        except YieldRequested:
+            print("[yield] stopped between packs; resume from the partial journal", file=sys.stderr, flush=True)
+            return 7
         except EndpointTooSlow as exc:
             print(f"[too-slow] {exc}", file=sys.stderr, flush=True)
             return 6  # no verdict about the model: its speed allows no valid run

@@ -54,6 +54,10 @@ class EndpointTooSlow(BaseException):
         )
 
 
+class YieldRequested(BaseException):
+    """--yield-file appeared: stop before the next pack. Finished rows stay in the journal."""
+
+
 class _SpendGuardExceeded(BaseException):
     """Cumulative token budget (`--max-total-tokens`) exceeded mid-run.
 
@@ -1217,6 +1221,7 @@ class Runner:
         selection_ids: list[str] | None = None,
         completed_repeats: dict[str, dict[str, set[int]]] | None = None,
         started_at: str | None = None,
+        yield_file: str | None = None,
     ) -> RunResult:
         started_at = started_at or _utc_now()
         warnings: list[str] = []
@@ -1258,6 +1263,10 @@ class Runner:
             self._start_sandboxes(pack_ids, warnings)
             pack_results: list[PackResult] = []
             for pack_id in pack_ids:
+                # At least one pack scores rows before this session stops, so
+                # a run that is asked to yield again and again still ends.
+                if yield_file and any(p.scenarios for p in pack_results) and os.path.exists(yield_file):
+                    raise YieldRequested()
                 pack_started = time.perf_counter()
                 pack_result = self.run_pack(
                     pack_id,

@@ -220,3 +220,26 @@ def test_infer_config_falls_back_to_repeat_index_for_older_results():
     assert _infer_config(older, Path("old.json"))["repeat"] == 3
     assert _infer_config({**older, "repeat": 5}, Path("new.json"))["repeat"] == 5
     assert _infer_config({**older, "repeat": True}, Path("bad.json"))["repeat"] == 3
+
+
+def test_yield_file_stops_between_packs_and_resume_finishes(tmp_path):
+    result_path = tmp_path / "results.json"
+    journal = Path(f"{result_path}.partial.jsonl")
+    wanted = tmp_path / "yield-request"
+    wanted.touch()
+    mock = tmp_path / "mock.json"
+    mock.write_text(json.dumps({"SO-01": _response("{}"), "TC-01": _response("no")}))
+    common = ["--endpoint", "mock", "--model", "mock", "--measured-tps", "100",
+              "--mock-responses-from-json", str(mock), "--yield-file", str(wanted)]
+    first = ["run", "--scenario", "structoutput-15/SO-01", "--scenario", "toolcall-15/TC-01",
+             "--incremental", "--save-json", str(result_path), *common]
+
+    assert main(first) == 7
+    assert len(journal.read_text().splitlines()) == 1
+    assert not result_path.exists()
+
+    # Still asked: the one remaining pack is this session's minimum, so it ends.
+    assert main(["run", "--resume", str(journal), *common]) == 0
+    saved = json.loads(result_path.read_text())
+    assert sorted(run["id"] for pack in saved["packs"] for run in pack["scenarios"]) == ["SO-01", "TC-01"]
+    assert not journal.exists()
